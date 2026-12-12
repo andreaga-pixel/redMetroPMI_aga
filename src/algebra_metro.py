@@ -95,3 +95,110 @@ X2 = producto_booleano(X, X)     #rutas de 2 tramos
 X3 = producto_booleano(X2, X)    #rutas de 3 tramos
 print(f"Rutas de 2 tramos: (X.X)_PE,SC = {X2['PE']['SC']} | (X.X)_PE,SFV = {X2['PE']['SFV']}")
 print(f"Rutas de 3 tramos: (X.X.X)_PE,SFV = {X3['PE']['SFV']}")
+
+# ===============================================================
+# 3. PROPIEDADES: comprobación automática sobre redes de prueba
+# ===============================================================
+#Redes de prueba: las de referencia + TODAS las que se forman con 4 tramos (P(U), 16 redes)
+U = [tramo("PE", "JV"), tramo("JV", "SC"), tramo("SC", "SF"), tramo("SFV", "SF")]
+P_U = [frozenset(c) for n in range(len(U) + 1) for c in combinations(U, n)]
+referencia = [VACIA, T, M1, M2, rama_M1, rama_M2, R_actual, E_estrella, nuevo, cambio_M2]
+redes_prueba = list(dict.fromkeys(referencia + P_U))     #quita repetidos
+
+#Matrices de prueba para el producto booleano
+matrices_prueba = [CEROS, I, X, X_M1, X_M2, matriz(T)]
+
+#¿El resultado pertenece al conjunto? (para comprobar el cierre)
+def es_red(r):
+    return r <= E_estrella
+
+def es_matriz(m):
+    return list(m) == V and all(list(m[a]) == V and set(m[a].values()) <= {0, 1} for a in V)
+
+def propiedades(op, elementos, pertenece):
+    p = {}
+    p["cierre"] = all(pertenece(op(R, S)) for R in elementos for S in elementos)
+    p["asociativa"] = all(op(op(R, S), Q) == op(R, op(S, Q))
+                          for R in elementos for S in elementos for Q in elementos)
+    p["conmutativa"] = all(op(R, S) == op(S, R) for R in elementos for S in elementos)
+    #neutro: tiene que funcionar por los dos lados y con todos los elementos
+    neutros = [e for e in elementos if all(op(R, e) == R and op(e, R) == R for R in elementos)]
+    p["neutro"] = neutros[0] if neutros else None
+    if p["neutro"] is None:
+        p["inverso"] = False            #sin neutro no puede haber inverso
+    else:
+        e = p["neutro"]
+        p["inverso"] = all(any(op(R, S) == e and op(S, R) == e for S in elementos)
+                           for R in elementos)
+    p["idempotente"] = all(op(R, R) == R for R in elementos)
+    return p
+
+operaciones = {
+    "∪ añadir":    propiedades(union, redes_prueba, es_red),
+    "− eliminar":  propiedades(diferencia, redes_prueba, es_red),
+    "∩ consultar": propiedades(interseccion, redes_prueba, es_red),
+    "Δ modificar": propiedades(dif_simetrica, redes_prueba, es_red),
+    "⊙ rutas":     propiedades(producto_booleano, matrices_prueba, es_matriz),
+}
+
+def marca(v):
+    return "✓" if v else "✗"
+
+def nombre_neutro(e):
+    if e is None:       return "✗"
+    if e == VACIA:      return "∅"
+    if e == E_estrella: return "E*"
+    if e == I:          return "I"
+    return "?"
+
+print(f"\n=== 3. PROPIEDADES ({len(redes_prueba)} redes y {len(matrices_prueba)} matrices de prueba) ===")
+print(f"{'':14}{'cierre':>8}{'asoc.':>8}{'conm.':>8}{'neutro':>8}{'inverso':>9}{'idemp.':>8}")
+for nombre, p in operaciones.items():
+    print(f"{nombre:14}{marca(p['cierre']):>8}{marca(p['asociativa']):>8}{marca(p['conmutativa']):>8}"
+          f"{nombre_neutro(p['neutro']):>8}{marca(p['inverso']):>9}{marca(p['idempotente']):>8}")
+
+#Contraejemplos citados en el documento
+print("\nContraejemplos:")
+print(f"  − asociativa: |(R_actual − M1) − T| = {len((R_actual - M1) - T)} | "
+      f"|R_actual − (M1 − T)| = {len(R_actual - (M1 - T))}")
+print(f"  ⊙ conmutativa: (X_M1⊙X_M2)_SFV,SF = {producto_booleano(X_M1, X_M2)['SFV']['SF']} | "
+      f"(X_M2⊙X_M1)_SFV,SF = {producto_booleano(X_M2, X_M1)['SFV']['SF']}")
+print(f"  ⊙ idempotente: (X⊙X)_PE,PE = {X2['PE']['PE']} | X_PE,PE = {X['PE']['PE']}")
+
+# ===============================================================
+# 4. CLASIFICACIÓN EN ESTRUCTURAS ALGEBRAICAS
+# ===============================================================
+def clasificar(p):
+    if not (p["cierre"] and p["asociativa"]):
+        return "magma (no es semigrupo)"
+    if p["neutro"] is None:
+        return "semigrupo"
+    if not p["inverso"]:
+        return "monoide" + (" conmutativo" if p["conmutativa"] else " no conmutativo")
+    return "grupo abeliano" if p["conmutativa"] else "grupo"
+
+print("\n=== 4. CLASIFICACIÓN ===")
+for nombre, p in operaciones.items():
+    print(f"{nombre:14} -> {clasificar(p)}")
+
+##¿es un anillo?
+#Anillo (P(E*), Δ, ∩): Δ grupo abeliano + ∩ asociativa + ∩ distributiva respecto a Δ
+distributiva = all(R & (S ^ Q) == (R & S) ^ (R & Q)
+                   for R in redes_prueba for S in redes_prueba for Q in redes_prueba)
+es_anillo = (clasificar(operaciones["Δ modificar"]) == "grupo abeliano"
+             and operaciones["∩ consultar"]["asociativa"] and distributiva)
+print(f"\n¿∩ distributiva respecto a Δ? {distributiva}")
+print(f"¿(P(E*), Δ, ∩) es un anillo? {es_anillo}")
+
+#¿Y con ∪ como suma? (P(E*), ∪) no es grupo, así que no puede ser anillo
+print(f"¿(P(E*), ∪, ∩) es un anillo? {clasificar(operaciones['∪ añadir']) == 'grupo abeliano'}")
+
+#¿es un cuerpo?
+#¿Cuerpo? Cada red ≠ ∅ necesitaría un inverso para ∩ (R ∩ S = E*)
+sin_inverso = [R for R in redes_prueba if R != VACIA
+               and not any(R & S == E_estrella for S in redes_prueba)]
+print(f"Redes ≠ ∅ sin inverso para ∩: {len(sin_inverso)} (por ejemplo M1: {M1 in sin_inverso})")
+print(f"Divisores de cero: rama M1 ∩ rama M2 = {mostrar(rama_M1 & rama_M2)} "
+      f"(con |rama M1| = {len(rama_M1)} y |rama M2| = {len(rama_M2)})")
+print(f"¿Es un cuerpo? {len(sin_inverso) == 0}")
+
