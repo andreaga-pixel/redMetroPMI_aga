@@ -202,3 +202,78 @@ print(f"Divisores de cero: rama M1 ∩ rama M2 = {mostrar(rama_M1 & rama_M2)} "
       f"(con |rama M1| = {len(rama_M1)} y |rama M2| = {len(rama_M2)})")
 print(f"¿Es un cuerpo? {len(sin_inverso) == 0}")
 
+
+# ===============================================================
+# 5. ORDEN DEL GRUPO, SUBGRUPOS, LAGRANGE Y TABLA DE CAYLEY
+# ===============================================================
+orden_grupo = 2 ** len(E_estrella)
+
+def orden_elemento(R):
+    #nº de veces que hay que aplicar R (con Δ) para llegar al neutro ∅
+    actual, n = R, 1
+    while actual != VACIA:
+        actual = actual ^ R
+        n += 1
+    return n
+
+def todas_las_redes(tramos):
+    #P(tramos): todos los subconjuntos
+    tramos = list(tramos)
+    return [frozenset(c) for n in range(len(tramos) + 1) for c in combinations(tramos, n)]
+
+def es_subgrupo(H):
+    H = set(H)
+    tiene_neutro = VACIA in H
+    cerrado = all((R ^ S) in H for R in H for S in H)
+    inversos = all(R in H for R in H)          #el inverso de R es la propia R
+    return tiene_neutro and cerrado and inversos
+
+print("\n=== 5. ORDEN Y SUBGRUPOS ===")
+print(f"Orden del grupo (P(E*), Δ) = 2^{len(E_estrella)}")
+print(f"Orden de ∅ = {orden_elemento(VACIA)} | orden de M1 = {orden_elemento(M1)} | "
+      f"orden de R_actual = {orden_elemento(R_actual)}")
+
+P_T, P_M1 = todas_las_redes(T), todas_las_redes(M1)
+H = [VACIA, M1, M2]
+print(f"¿P(T) es subgrupo? {es_subgrupo(P_T)}  (orden {len(P_T)})")
+print(f"¿P(M1) es subgrupo? {es_subgrupo(P_M1)}  (orden {len(P_M1)})")
+print(f"¿{{∅, M1, M2}} es subgrupo? {es_subgrupo(H)}  -> M1 Δ M2 tiene {len(M1 ^ M2)} tramos y no está en H")
+
+print("\nTeorema de Lagrange: el orden del subgrupo divide al orden del grupo")
+for nombre, n_tramos in [("P(T)", len(T)), ("P(M1)", len(M1)), ("P(R_actual)", len(R_actual))]:
+    orden_sub = 2 ** n_tramos
+    print(f"  {nombre:12} orden 2^{n_tramos:<3} ¿divide a 2^136? {orden_grupo % orden_sub == 0}"
+          f"  cociente = 2^{len(E_estrella) - n_tramos}")
+print(f"  {{∅, M1, M2}} orden 3     ¿divide a 2^136? {orden_grupo % 3 == 0}")
+
+
+#Tabla de Cayley del tronco común
+a, b = frozenset({tramo("PE", "JV")}), frozenset({tramo("JV", "SC")})
+elementos = {"∅": VACIA, "a": a, "b": b, "T": T}
+nombre_de = {red: n for n, red in elementos.items()}
+
+print("\nTabla de Cayley de P(T) con Δ   (a = PE-JV, b = JV-SC)")
+print("  Δ | " + "  ".join(elementos))
+for n1, r1 in elementos.items():
+    print(f"  {n1} | " + "  ".join(nombre_de[r1 ^ r2] for r2 in elementos.values()))
+
+
+redes_T = list(elementos.values())
+diagonal_vacia = all(R ^ R == VACIA for R in redes_T)
+simetrica = all(R ^ S == S ^ R for R in redes_T for S in redes_T)
+cuadrado_latino = all(len({R ^ S for S in redes_T}) == 4 for R in redes_T)
+ordenes = {n: orden_elemento(r) for n, r in elementos.items()}
+print(f"¿Diagonal llena de ∅? {diagonal_vacia} | ¿Simétrica (abeliano)? {simetrica} | "
+      f"¿Cada elemento una vez por fila? {cuadrado_latino}")
+print(f"Orden de cada elemento: {ordenes}")
+print(f"¿Grupo de Klein V4 (todos los ≠ ∅ de orden 2)? "
+      f"{all(o == 2 for n, o in ordenes.items() if n != '∅')}")
+
+#Subgrupos de P(T): pruebo todos los subconjuntos de sus 4 elementos
+print("Subgrupos de P(T):")
+for n in range(1, 5):
+    for sub in combinations(redes_T, n):
+        if es_subgrupo(sub):
+            print(f"  {{{', '.join(nombre_de[r] for r in sub)}}}  orden {n}  ¿divide a 4? {4 % n == 0}")
+
+
